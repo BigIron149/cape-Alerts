@@ -1,0 +1,43 @@
+name: Cape alerts
+
+on:
+  schedule:
+    - cron: "23 */2 * * *"   # every two hours, at 23 minutes past
+  workflow_dispatch:
+    inputs:
+      test_cape:
+        description: "Send a test alert for this cape (e.g. snow golem). Leave empty for a normal check."
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cape-alerts
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Look for new capes
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          DISCORD_ROLE_ID: ${{ vars.DISCORD_ROLE_ID }}
+          TEST_CAPE: ${{ inputs.test_cape }}
+        run: python3 cape_alerts.py
+
+      - name: Remember what was seen
+        if: always()
+        run: |
+          [ -f seen.json ] || exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add seen.json
+          git diff --cached --quiet && exit 0
+          git commit -m "Update seen capes"
+          git pull --rebase
+          git push
